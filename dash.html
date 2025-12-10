@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Controle MQTT - Dashboard</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{--bg:#111213;--card:#161719;--accent:#3ddc84;--muted:#9aa3ad}
+    *{box-sizing:border-box;font-family:Inter,system-ui,Arial,sans-serif}
+    body{margin:0;background:var(--bg);color:#fff}
+    header{padding:22px 12px 8px 12px;text-align:center}
+    header h1{margin:0;font-size:20px}
+
+    .wrap{max-width:980px;margin:10px auto;padding:18px}
+    .tabs{display:flex;gap:8px;justify-content:center;margin:20px 0}
+    .tab{padding:10px 16px;border-radius:999px;background:transparent;border:1px solid rgba(255,255,255,0.04);color:var(--muted);cursor:pointer}
+    .tab.active{background:linear-gradient(90deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));color:#fff;box-shadow:0 6px 18px rgba(0,0,0,0.6)}
+
+    .buttons-grid{display:flex;flex-wrap:wrap;gap:18px;justify-content:flex-start}
+    .btn-card{width:260px;height:110px;border-radius:8px;background:#e9e9e9;color:#0b0b0b;display:flex;align-items:center;justify-content:center;font-weight:700;box-shadow:0 2px 6px rgba(0,0,0,0.4);cursor:pointer;user-select:none}
+    .btn-card.small{width:180px;height:90px}
+
+    .fab{position:fixed;right:28px;bottom:28px;width:56px;height:56px;border-radius:999px;background:#2ecc71;display:flex;align-items:center;justify-content:center;font-size:28px;color:white;box-shadow:0 8px 20px rgba(0,0,0,0.5);cursor:pointer}
+
+    .sheet-backdrop{position:fixed;inset:0;background:rgba(0,0,0,0.45);display:none}
+    .sheet{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-radius:16px 16px 0 0;padding:18px;transform:translateY(100%);transition:transform .28s cubic-bezier(.2,.9,.3,1);max-width:980px;margin:0 auto}
+    .sheet.open{transform:translateY(0)}
+    .sheet .grab{width:64px;height:6px;background:#2b2b2b;margin:6px auto;border-radius:6px}
+    .sheet h2{margin:8px 0 12px 0}
+    .field{margin-bottom:10px}
+    input[type=text], input[type=number], textarea, select {
+      width:100%; padding:10px; border-radius:8px; border:1px solid #bfc7cc;
+      background:#ffffff; color:#0b0b0b;
+    }
+    .row{display:flex;gap:8px}
+    .row .col{flex:1}
+    .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
+    .btn{padding:10px 12px;border-radius:8px;border:none;cursor:pointer}
+    .btn.primary{background:var(--accent);color:#04240f}
+    .btn.ghost{background:transparent;border:1px solid rgba(255,255,255,0.04);color:var(--muted)}
+    .btn.danger{background:#b42323;color:white}
+
+    .settings{margin-top:12px;padding:8px}
+    .status{display:inline-block;padding:6px 10px;border-radius:999px;font-weight:600}
+    .status.off{background:#3b4251;color:#e6eef6}
+    .status.on{background:#062e2f;color:#bff3ef}
+
+    @media (max-width:720px){.btn-card{width:45%;height:90px}.wrap{padding:12px}}
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Controle MQTT</h1>
+</header>
+
+<div class="wrap">
+
+  <div style="display:flex;align-items:center;gap:12px;justify-content:center;margin-bottom:8px">
+    <div id="connStatus" class="status off">desconectado</div>
+    <button id="connectBtn" class="btn ghost">Conectar</button>
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="buttons">Botões</div>
+    <div class="tab" data-tab="settings">Configurações</div>
+  </div>
+
+  <div id="pane-buttons">
+    <div class="buttons-grid" id="buttonsContainer"></div>
+  </div>
+
+  <div id="pane-settings" style="display:none">
+    <div class="settings">
+      <div class="field"><label>Broker (host)<br><input id="mqttHost" type="text" /></label></div>
+      <div class="row">
+        <div class="col field"><label>Porta (WS)<br><input id="mqttPort" type="number"/></label></div>
+        <div class="col field"><label>Path (opcional)<br><input id="mqttPath" type="text"/></label></div>
+      </div>
+      <div class="row">
+        <div class="col field"><label>Usar TLS?<br><select id="mqttTls"><option value="false">Não</option><option value="true">Sim</option></select></label></div>
+        <div class="col field"><label>Username<br><input id="mqttUser" type="text" /></label></div>
+      </div>
+
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px">
+        <button id="saveSettings" class="btn primary">Salvar</button>
+        <button id="disconnectBtn" class="btn ghost">Desconectar</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="fab" id="fab">+</div>
+
+<div class="sheet-backdrop" id="sheetBackdrop"></div>
+<div class="sheet" id="sheet">
+  <div class="grab"></div>
+  <h2 id="sheetTitle">Novo botão</h2>
+
+  <div class="field"><label>Nome<br><input id="sheetName" type="text" /></label></div>
+  <div class="field"><label>Tópico<br><input id="sheetTopic" type="text" /></label></div>
+  <div class="field"><label>Mensagem<br><input id="sheetPayload" type="text" /></label></div>
+
+  <div class="row">
+    <div class="col field"><label>QoS<br><input id="sheetQos" type="number" min="0" max="2" value="0" /></label></div>
+    <div class="col field"><label>Retain<br><input id="sheetRetain" type="checkbox" /></label></div>
+  </div>
+
+  <div class="actions">
+    <button id="deleteButton" class="btn danger" style="display:none">Excluir</button>
+    <button id="sheetCancel" class="btn ghost">Cancelar</button>
+    <button id="sheetSave" class="btn primary">Salvar</button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<script>
+  const SETTINGS_KEY = "mqtt_dashboard_settings_v1";
+  const BUTTONS_KEY = "mqtt_dashboard_buttons_v1";
+
+  let settings = {host:"",port:"",path:"",tls:false,user:""};
+  let buttons = [];
+  let client = null;
+
+  const tabs = document.querySelectorAll(".tab");
+  const paneButtons = document.getElementById("pane-buttons");
+  const paneSettings = document.getElementById("pane-settings");
+
+  const buttonsContainer = document.getElementById("buttonsContainer");
+  const connStatus = document.getElementById("connStatus");
+  const connectBtn = document.getElementById("connectBtn");
+  const disconnectBtn = document.getElementById("disconnectBtn");
+
+  const fab = document.getElementById("fab");
+  const sheet = document.getElementById("sheet");
+  const sheetBackdrop = document.getElementById("sheetBackdrop");
+  const sheetTitle = document.getElementById("sheetTitle");
+  const sheetName = document.getElementById("sheetName");
+  const sheetTopic = document.getElementById("sheetTopic");
+  const sheetPayload = document.getElementById("sheetPayload");
+  const sheetQos = document.getElementById("sheetQos");
+  const sheetRetain = document.getElementById("sheetRetain");
+  const sheetSave = document.getElementById("sheetSave");
+  const sheetCancel = document.getElementById("sheetCancel");
+  const deleteButton = document.getElementById("deleteButton");
+
+  const inpHost = document.getElementById("mqttHost");
+  const inpPort = document.getElementById("mqttPort");
+  const inpPath = document.getElementById("mqttPath");
+  const inpTls = document.getElementById("mqttTls");
+  const inpUser = document.getElementById("mqttUser");
+
+  let editingIndex = null;
+
+  function loadSettings(){
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if(raw){ try{ settings = JSON.parse(raw); } catch(e){} }
+
+    inpHost.value = settings.host || "";
+    inpPort.value = settings.port || "";
+    inpPath.value = settings.path || "";
+    inpTls.value = settings.tls ? "true" : "false";
+    inpUser.value = settings.user || "";
+  }
+
+  function saveSettings(){
+    settings.host = inpHost.value.trim();
+    settings.port = inpPort.value.trim();
+    settings.path = inpPath.value.trim();
+    settings.tls = inpTls.value === "true";
+    settings.user = inpUser.value.trim();
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    alert("Configurações salvas.");
+  }
+
+  function loadButtons(){
+    const raw = localStorage.getItem(BUTTONS_KEY);
+    if(raw){ try{ buttons = JSON.parse(raw); } catch(e){ buttons = []; } }
+    renderButtons();
+  }
+
+  function saveButtons(){
+    localStorage.setItem(BUTTONS_KEY, JSON.stringify(buttons));
+  }
+
+  tabs.forEach(t => t.addEventListener("click", () => {
+    tabs.forEach(x => x.classList.remove("active"));
+    t.classList.add("active");
+
+    paneButtons.style.display = t.dataset.tab === "buttons" ? "block" : "none";
+    paneSettings.style.display = t.dataset.tab === "settings" ? "block" : "none";
+  }));
+
+  function renderButtons(){
+    buttonsContainer.innerHTML = "";
+
+    if(buttons.length === 0){
+      buttonsContainer.innerHTML =
+        '<div style="color:var(--muted)">Nenhum botão. Use + para criar.</div>';
+      return;
+    }
+
+    buttons.forEach((b, i) => {
+      const el = document.createElement("div");
+      el.className = "btn-card";
+      el.textContent = b.name || "Sem nome";
+
+      let longPressed = false;
+      let timer = null;
+
+      el.addEventListener("mousedown", () => {
+        timer = setTimeout(() => {
+          longPressed = true;
+          openSheet(i);
+        }, 550);
+      });
+
+      el.addEventListener("mouseup", () => {
+        clearTimeout(timer);
+        if(!longPressed) publishMessage(b);
+        longPressed = false;
+      });
+
+      el.addEventListener("mouseleave", () => {
+        clearTimeout(timer);
+        longPressed = false;
+      });
+
+      // Touch
+      el.addEventListener("touchstart", () => {
+        timer = setTimeout(() => {
+          longPressed = true;
+          openSheet(i);
+        }, 550);
+      });
+
+      el.addEventListener("touchend", () => {
+        clearTimeout(timer);
+        if(!longPressed) publishMessage(b);
+        longPressed = false;
+      });
+
+      buttonsContainer.appendChild(el);
+    });
+  }
+
+  function openSheet(index=null){
+    editingIndex = index;
+
+    if(index === null){
+      sheetTitle.textContent = "Novo botão";
+      sheetName.value = "";
+      sheetTopic.value = "";
+      sheetPayload.value = "";
+      sheetQos.value = 0;
+      sheetRetain.checked = false;
+      deleteButton.style.display = "none";
+    } else {
+      const b = buttons[index];
+      sheetTitle.textContent = "Editar botão";
+      sheetName.value = b.name;
+      sheetTopic.value = b.topic;
+      sheetPayload.value = b.payload;
+      sheetQos.value = b.qos;
+      sheetRetain.checked = b.retain;
+      deleteButton.style.display = "inline-block";
+    }
+
+    sheetBackdrop.style.display = "block";
+    setTimeout(()=>sheet.classList.add("open"),10);
+  }
+
+  function closeSheet(){
+    sheet.classList.remove("open");
+    setTimeout(()=>sheetBackdrop.style.display="none",280);
+    editingIndex = null;
+  }
+
+  sheetCancel.addEventListener("click", closeSheet);
+  sheetBackdrop.addEventListener("click", closeSheet);
+
+  sheetSave.addEventListener("click", () => {
+    const item = {
+      name: sheetName.value.trim() || "Sem nome",
+      topic: sheetTopic.value.trim(),
+      payload: sheetPayload.value.trim(),
+      qos: Number(sheetQos.value) || 0,
+      retain: sheetRetain.checked
+    };
+
+    if(!item.topic) return alert("Informe o tópico.");
+
+    if(editingIndex === null) buttons.push(item);
+    else buttons[editingIndex] = item;
+
+    saveButtons();
+    renderButtons();
+    closeSheet();
+  });
+
+  deleteButton.addEventListener("click", () => {
+    if(editingIndex === null) return;
+
+    if(confirm("Deseja realmente excluir este botão?")){
+      buttons.splice(editingIndex, 1);
+      saveButtons();
+      renderButtons();
+      closeSheet();
+    }
+  });
+
+  fab.addEventListener("click", ()=>openSheet(null));
+
+  connectBtn.addEventListener("click", () => {
+    if(client && client.connected){ alert("Já conectado"); return; }
+    saveSettings();
+    connectClient();
+  });
+
+  disconnectBtn.addEventListener("click", () => {
+    if(client){
+      try{ client.end(); } catch(e){}
+      client = null;
+    }
+    setStatus(false);
+  });
+
+  function setStatus(online){
+    if(online){
+      connStatus.textContent = "conectado";
+      connStatus.classList.remove("off");
+      connStatus.classList.add("on");
+    } else {
+      connStatus.textContent = "desconectado";
+      connStatus.classList.remove("on");
+      connStatus.classList.add("off");
+    }
+  }
+
+  function connectClient(){
+    if(!settings.host || !settings.port){
+      return alert("Configure host e porta antes de conectar.");
+    }
+
+    const protocol = settings.tls ? "wss" : "ws";
+    let url = `${protocol}://${settings.host}:${settings.port}`;
+    if(settings.path) url += settings.path.startsWith("/") ? settings.path : "/" + settings.path;
+
+    const opts = { connectTimeout: 4000 };
+    if(settings.user) opts.username = settings.user;
+
+    try{
+      client = mqtt.connect(url, opts);
+    }catch(e){
+      return alert("Erro ao criar cliente: " + e.message);
+    }
+
+    client.on("connect", () => setStatus(true));
+    client.on("close", () => setStatus(false));
+    client.on("error", err => {
+      console.error(err);
+      alert("Erro MQTT: " + (err?.message || err));
+      try{client.end();}catch(e){}
+      client = null;
+      setStatus(false);
+    });
+  }
+
+  function publishMessage(b){
+    if(!client || !client.connected){
+      if(confirm("Não está conectado. Deseja conectar agora?")){
+        connectClient();
+      }
+      return;
+    }
+
+    client.publish(
+      b.topic,
+      b.payload || "",
+      { qos: b.qos || 0, retain: b.retain },
+      err => { if(err) alert("Erro ao publicar: " + err.message); }
+    );
+  }
+
+  loadSettings();
+  loadButtons();
+  setStatus(false);
+  document.getElementById("saveSettings").addEventListener("click", saveSettings);
+</script>
+
+</body>
+</html>
